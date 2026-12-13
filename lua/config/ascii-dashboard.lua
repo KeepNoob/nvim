@@ -34,6 +34,45 @@ end
 local cache, scaled, scale_order = nil, {}, {}
 local dots = { { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 3 }, { 1, 3 } }
 
+local quotes = {
+  "Simplicity is the soul of efficiency.",
+  "Make it work, make it right, make it fast.",
+  "Less, but better.",
+  "First, solve the problem. Then, write code.",
+  "Code is read far more often than written.",
+  "Clarity over cleverness.",
+  "Slow is smooth, smooth is fast.",
+  "Good taste is knowing what to leave out.",
+  "Small sharp tools, composed well.",
+  "Focus is saying no to a hundred good ideas.",
+  "A calm mind writes clean code.",
+  "Measure twice, refactor once.",
+  "Stay hungry, stay foolish.",
+  "Done is better than perfect.",
+  "Keep it simple, make it obvious.",
+  "Boring technology ships on time.",
+  "Think deeply, build lightly.",
+  "Every bug is a missing invariant.",
+  "Craft is care made visible.",
+  "Read the source, trust the data.",
+  "Delete code whenever you can.",
+  "Optimize for understanding first.",
+  "Discipline equals freedom.",
+  "Quiet progress beats noisy motion.",
+  "Design is how it works.",
+  "Build tools that sharpen your mind.",
+}
+
+local session_quote
+local function pick_quote()
+  if not session_quote then
+    local seed = tonumber(tostring(vim.uv.hrtime()):sub(-9)) or os.time()
+    math.randomseed(seed)
+    session_quote = quotes[math.random(#quotes)]
+  end
+  return session_quote
+end
+
 local function colors()
   for i = 1, GRADIENT_STEPS do
     local t = (i - 1) / (GRADIENT_STEPS - 1)
@@ -163,6 +202,31 @@ local function label(text, hl, width)
   return { text = { { text, hl = hl } } }
 end
 
+local function wrap(text, width, max_lines)
+  if width <= 0 then
+    return {}
+  end
+  local lines, current = {}, ""
+  for word in text:gmatch("%S+") do
+    local candidate = current == "" and word or (current .. " " .. word)
+    if vim.fn.strdisplaywidth(candidate) <= width then
+      current = candidate
+    else
+      if current ~= "" then
+        lines[#lines + 1] = current
+        if max_lines and #lines >= max_lines then
+          return lines
+        end
+      end
+      current = clip(word, width)
+    end
+  end
+  if current ~= "" and (not max_lines or #lines < max_lines) then
+    lines[#lines + 1] = current
+  end
+  return lines
+end
+
 local function keyrow(item, width)
   local out = vim.tbl_extend("force", {}, item)
   -- Generated sections such as Restore Session inherit these via __index.
@@ -188,12 +252,12 @@ local function menu(keys, width, height, rich)
   local rows = {}
   local stats = require("lazy.stats").stats()
   if rich then
-    rows = {
-      label("✦  N E O V I M", "header", width),
-      label("   catppuccin · macchiato", "special", width),
-      label(string.rep("─", width), "dir", width),
-      label("", "dir", width),
-    }
+    rows = { label("✦  N E O V I M", "header", width) }
+    for _, qline in ipairs(wrap(pick_quote(), width, 2)) do
+      rows[#rows + 1] = label(qline, "special", width)
+    end
+    rows[#rows + 1] = label(string.rep("─", width), "dir", width)
+    rows[#rows + 1] = label("", "dir", width)
   elseif height >= #keys + 3 then
     rows = {
       label("✦  N E O V I M", "header", width),
