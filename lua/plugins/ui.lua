@@ -19,6 +19,11 @@ return {
         transparent = false,
         solid = false,
       },
+      lsp_styles = {
+        inlay_hints = {
+          background = false,
+        },
+      },
       custom_highlights = function(c)
         return {
           -- Transparent editor canvas
@@ -37,6 +42,14 @@ return {
           CursorLineNr = { fg = c.peach, bold = true },
           CursorLine = { bg = c.surface0 },
           Visual = { bg = c.surface1, bold = true },
+          LspInlayHint = { fg = c.overlay1, bg = "NONE", italic = true },
+          TreesitterContext = { bg = c.mantle },
+          TreesitterContextLineNumber = { bg = c.mantle, fg = c.overlay1 },
+          TreesitterContextBottom = { sp = c.surface1, underline = true },
+          DiagnosticVirtualLinesError = { fg = c.red, bg = "NONE", italic = true },
+          DiagnosticVirtualLinesWarn = { fg = c.yellow, bg = "NONE", italic = true },
+          DiagnosticVirtualLinesInfo = { fg = c.sky, bg = "NONE", italic = true },
+          DiagnosticVirtualLinesHint = { fg = c.teal, bg = "NONE", italic = true },
           SnacksIndent = { fg = c.surface1 },
           SnacksIndentScope = { fg = c.lavender },
 
@@ -109,7 +122,9 @@ return {
           NoiceConfirmBorder = { bg = c.mantle, fg = c.lavender },
           NoiceMini = { bg = c.mantle, fg = c.subtext1 },
 
-          -- Which-Key, Lazy & Mason cards
+          -- Which-Key, Lazy, Mason & Incline cards
+          InclineNormal = { bg = "NONE" },
+          InclineNormalNC = { bg = "NONE" },
           WhichKeyNormal = { bg = c.mantle, fg = c.text },
           WhichKey = { bg = c.mantle, fg = c.peach, bold = true },
           WhichKeyBorder = { bg = c.mantle, fg = c.lavender },
@@ -136,12 +151,47 @@ return {
   {
     "nvim-lualine/lualine.nvim",
     opts = function(_, opts)
+      local c = require("catppuccin.palettes").get_palette("macchiato")
       opts.options.theme = "catppuccin-macchiato"
       opts.options.component_separators = { left = "", right = "" }
       opts.options.section_separators = { left = "", right = "" }
       opts.sections.lualine_a = {
         { "mode", separator = { left = "", right = "" }, padding = { left = 1, right = 1 } },
       }
+      -- Show active Python virtual environment when editing Python files.
+      table.insert(opts.sections.lualine_x, {
+        function()
+          local venv = vim.env.VIRTUAL_ENV or vim.env.CONDA_DEFAULT_ENV
+          if not venv or venv == "" then
+            return ""
+          end
+          return " " .. vim.fn.fnamemodify(venv, ":t")
+        end,
+        cond = function()
+          return vim.bo.filetype == "python" and ((vim.env.VIRTUAL_ENV or "") ~= "" or (vim.env.CONDA_DEFAULT_ENV or "") ~= "")
+        end,
+        color = { fg = c.teal },
+      })
+      -- Show attached LSP clients for the current buffer.
+      table.insert(opts.sections.lualine_x, {
+        function()
+          local clients = vim.lsp.get_clients({ bufnr = 0 })
+          if #clients == 0 then
+            return ""
+          end
+          local names = {}
+          for _, client in ipairs(clients) do
+            if client.name ~= "copilot" and client.name ~= "null-ls" then
+              names[#names + 1] = client.name
+            end
+          end
+          if #names == 0 then
+            return ""
+          end
+          return " " .. table.concat(names, ", ")
+        end,
+        color = { fg = c.lavender },
+      })
       opts.sections.lualine_z = {
         {
           function()
@@ -196,6 +246,10 @@ return {
   },
   {
     "snacks.nvim",
+    keys = {
+      { "<leader>uz", function() Snacks.zen() end, desc = "Toggle Zen Mode" },
+      { "<leader>uZ", function() Snacks.zen.zoom() end, desc = "Toggle Zoom" },
+    },
     opts = function(_, opts)
       -- Layout children are arrays: copy complete presets before changing them.
       local presets = require("snacks.picker.config.layouts")
@@ -220,6 +274,10 @@ return {
       layouts.ivy.layout.height = 0.42
 
       local ui = {
+        dim = { enabled = true },
+        zen = {
+          toggled = { dim = true, git_signs = false, diagnostics = false },
+        },
         styles = {
           notification = { border = border, wo = { winblend = 0 } },
           notification_history = { border = border, wo = { winblend = 0 } },
@@ -247,6 +305,9 @@ return {
   {
     "folke/noice.nvim",
     opts = {
+      presets = {
+        lsp_doc_border = true,
+      },
       views = {
         cmdline_popup = {
           border = { style = border, padding = { 0, 1 } },
@@ -277,8 +338,22 @@ return {
     "saghen/blink.cmp",
     opts = {
       completion = {
-        menu = { border = border, winblend = 0 },
-        documentation = { window = { border = border, winblend = 0 } },
+        menu = {
+          border = border,
+          winblend = 0,
+          draw = {
+            columns = {
+              { "kind_icon" },
+              { "label", "label_description", gap = 1 },
+              { "kind" },
+              { "source_name" },
+            },
+          },
+        },
+        documentation = {
+          auto_show_delay_ms = 100,
+          window = { border = border, winblend = 0 },
+        },
       },
       signature = { window = { border = border, winblend = 0 } },
     },

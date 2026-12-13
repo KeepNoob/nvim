@@ -30,3 +30,7 @@ vim.g.lazyvim_prettier_needs_config = true
 -- Keep LSP detection and existing Lua roots, with explicit project markers
 -- before a language server has attached.
 vim.g.root_spec = { "lsp", { ".git", "lua", "pyproject.toml", "Cargo.toml", "package.json" }, "cwd" }
+
+-- Keep vertical context comfortable and native popups crisp against wallpaper.
+vim.opt.scrolloff = 8
+vim.opt.pumblend = 0
