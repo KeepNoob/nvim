@@ -2,25 +2,42 @@
 local M = {}
 local bit = require("bit")
 
--- Catppuccin Macchiato twilight gradient (pink -> mauve -> lavender -> blue -> sky)
-local palette = {
-  "#f5bde6",
-  "#e1aef0",
-  "#c6a0f6",
-  "#bfaff7",
-  "#b7bdf8",
-  "#a2b6f6",
-  "#8aadf4",
-  "#84bbea",
-  "#91d7e3",
+-- Smooth 64-step Catppuccin Macchiato warm twilight gradient:
+-- rosewater (#f4dbd6) -> pink (#f5bde6) -> mauve (#c6a0f6) -> lavender (#b7bdf8)
+local GRADIENT_STEPS = 64
+local stops = {
+  { 0xf4, 0xdb, 0xd6 }, -- rosewater
+  { 0xf5, 0xbd, 0xe6 }, -- pink
+  { 0xc6, 0xa0, 0xf6 }, -- mauve
+  { 0xb7, 0xbd, 0xf8 }, -- lavender
 }
+
+local function sample_gradient(t)
+  t = math.max(0, math.min(1, t))
+  local scaled_t = t * (#stops - 1)
+  local i = math.min(#stops - 1, math.floor(scaled_t) + 1)
+  local f = scaled_t - (i - 1)
+  local a, b = stops[i], stops[i + 1]
+  local r = math.floor(a[1] + (b[1] - a[1]) * f + 0.5)
+  local g = math.floor(a[2] + (b[2] - a[2]) * f + 0.5)
+  local bl = math.floor(a[3] + (b[3] - a[3]) * f + 0.5)
+  return string.format("#%02x%02x%02x", r, g, bl)
+end
+
+local function row_color_index(y, height)
+  if height <= 1 then
+    return 1
+  end
+  return math.floor((y - 1) / (height - 1) * (GRADIENT_STEPS - 1) + 0.5) + 1
+end
 
 local cache, scaled, scale_order = nil, {}, {}
 local dots = { { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 3 }, { 1, 3 } }
 
 local function colors()
-  for i, color in ipairs(palette) do
-    vim.api.nvim_set_hl(0, "DashboardAscii" .. i, { fg = color, bg = "NONE" })
+  for i = 1, GRADIENT_STEPS do
+    local t = (i - 1) / (GRADIENT_STEPS - 1)
+    vim.api.nvim_set_hl(0, "DashboardAscii" .. i, { fg = sample_gradient(t), bg = "NONE" })
   end
 end
 colors()
@@ -44,14 +61,12 @@ local function source(self)
   if not ok or #lines == 0 then
     return nil
   end
-  local parsed, width, color = {}, 0, 1
-  for _, line in ipairs(lines) do
-    line = line:gsub("%$(%d)", function(n)
-      color = tonumber(n)
-      return ""
-    end)
+  local parsed, width = {}, 0
+  local total = #lines
+  for y, line in ipairs(lines) do
+    line = line:gsub("%$%d", "")
     local chars = vim.fn.str2list(line, true)
-    parsed[#parsed + 1] = { text = line, chars = chars, color = math.max(1, math.min(#palette, color)) }
+    parsed[#parsed + 1] = { text = line, chars = chars, color = row_color_index(y, total) }
     width = math.max(width, vim.fn.strdisplaywidth(line))
   end
   cache = { signature = signature, path = path, rows = parsed, width = width, height = #parsed }
@@ -115,8 +130,7 @@ local function artwork(src, max_width, max_height)
       end
       chars[#chars + 1] = vim.fn.nr2char(0x2800 + mask)
     end
-    local src_row = math.min(src.height, math.floor((y - 0.5) * src.height / height) + 1)
-    result[y] = { text = table.concat(chars), color = src.rows[src_row].color }
+    result[y] = { text = table.concat(chars), color = row_color_index(y, height) }
   end
   if #scale_order >= 12 then
     scaled[table.remove(scale_order, 1)] = nil
